@@ -15,11 +15,11 @@ cd agent-smith/claude/scripts
 
 ## `claude_statusline.sh`
 
-Everything you'd otherwise go looking for, right under the prompt: which account you're on, how much context is left, how close you are to the rate limits, and whether the prompt cache is still warm. Claude Code runs the script with the session's JSON on stdin and draws its output as three powerline rows:
+Everything you'd otherwise go looking for, right under the prompt: which account you're on, how much context is left, and how close you are to the rate limits. Claude Code runs the script with the session's JSON on stdin and draws its output as three powerline rows:
 
 ```
- Personal   Opus 5.5 (1M)   Extra high   Normal   $12.50
- 8%   5h 24% (14:30)   7d 41% (Fri 09:00)   cache 14:42
+ macbook   Personal   Opus 5.5 (1M)   Extra high   Normal
+ $12.50   8%   5h 24% (14:30)   7d 41% (Fri 09:00)
  0/3   agent-smith   main*   #42 changes requested   my-feature
 ```
 
@@ -27,20 +27,20 @@ Everything you'd otherwise go looking for, right under the prompt: which account
 
 | Segment | Example | Why it's there |
 |---------|---------|----------------|
+| Host | `macbook` | The machine Claude Code runs on, so a session on a server never passes for a local one. |
 | Account | `Personal` | Two Claude homes look the same; this one tells you which you're in. |
 | Model | `Opus 5.5 (1M)` | The model, by its product name. `(1M)` marks the 1M-token context window. |
 | Thinking | `Extra high` | Effort level (`Low` to `Max`), or `Off`. It changes with `/effort`. |
 | Speed | `Fast` / `Normal` | Whether fast mode is on. |
-| Cost | `$12.50` | Session cost at list price. On a claude.ai plan it's an estimate, not a bill. |
 
 ### Row 2: how much is left
 
 | Segment | Example | Why it's there |
 |---------|---------|----------------|
+| Cost | `$12.50` | Session cost at list price. On a claude.ai plan it's an estimate, not a bill. |
 | Context | `8%` | Context window used: your cue to `/compact` or start fresh. |
 | 5-hour limit | `5h 24% (14:30)` | Usage of the 5-hour window and when it resets. |
 | 7-day limit | `7d 41% (Fri 09:00)` | Usage of the weekly window and when it resets. |
-| Prompt cache | `cache 14:42` / `cache cold` | When the cache expires. After a break, `cold` means the next prompt sends the whole context again. |
 
 ### Row 3: where you are
 

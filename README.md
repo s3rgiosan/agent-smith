@@ -54,7 +54,7 @@ A UI standard for Mac apps (Tauri, Electron, WKWebView, SwiftUI, AppKit), built 
 
 ### [`claude_statusline.sh`](./claude/scripts/README.md#claude_statuslinesh)
 
-A three-row powerline status line: account, model, effort, speed and cost; context used, rate limits and prompt cache expiry; tsk progress, project, branch, pull request and worktree.
+A three-row powerline status line: host, account, model, effort and speed; cost, context used and rate limits; tsk progress, project, branch, pull request and worktree.
 
 ### [`install_claude_commands.sh`](./claude/scripts/README.md#install_claude_commandssh) and [`install_claude_skills.sh`](./claude/scripts/README.md#install_claude_skillssh)
 

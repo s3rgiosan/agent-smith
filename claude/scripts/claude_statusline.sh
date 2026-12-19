@@ -8,9 +8,9 @@ fi
 # Status line command for Claude Code. Reads the session JSON Claude Code
 # writes to stdin and prints three powerline rows:
 #
-#   1. account, model, thinking, speed (Fast or Normal), session cost
-#   2. context used, 5-hour and 7-day rate limits with their reset times, prompt
-#      cache expiry
+#   1. host, account, model, thinking, speed (Fast or Normal)
+#   2. session cost, context used, 5-hour and 7-day rate limits with their
+#      reset times
 #   3. tsk progress, project, git branch (* when the working tree has
 #      changes), pull request, worktree
 #
@@ -99,8 +99,8 @@ ICON_FAST=$'\xef\x83\xa7'
 ICON_CONTEXT=$'\xef\x87\x80'
 ICON_FIVE_HOUR=$'\xef\x80\x97'
 ICON_SEVEN_DAY=$'\xef\x81\xb3'
-ICON_CACHE=$'\xef\x89\x92'
 ICON_COST=$'\xef\x85\x95'
+ICON_HOST=$'\xef\x84\x88'
 ICON_PROJECT=$'\xef\x81\xbb'
 ICON_BRANCH=$'\xee\x9c\xa5'
 ICON_PR=$'\xef\x90\x87'
@@ -233,7 +233,7 @@ INPUT="$(cat)"
 # One jq pass; fields are split on the unit separator so empty ones survive. A
 # field of an unexpected type reads as empty and leaves the others intact.
 IFS=$'\x1f' read -r MODEL_ID MODEL_NAME EFFORT THINKING FAST CONTEXT \
-  FIVE_HOUR FIVE_HOUR_RESETS SEVEN_DAY SEVEN_DAY_RESETS CACHE_WARM CACHE_EXPIRES COST \
+  FIVE_HOUR FIVE_HOUR_RESETS SEVEN_DAY SEVEN_DAY_RESETS COST \
   CWD PROJECT_DIR PR_NUMBER PR_STATE WORKTREE < <(
     jq -r '
       def v(f): [try f] | .[0] | if . == null then "" else tostring end;
@@ -248,8 +248,6 @@ IFS=$'\x1f' read -r MODEL_ID MODEL_NAME EFFORT THINKING FAST CONTEXT \
         v(.rate_limits.five_hour.resets_at),
         v(.rate_limits.seven_day.used_percentage),
         v(.rate_limits.seven_day.resets_at),
-        v(.prompt_cache.warm),
-        v(.prompt_cache.expires_at),
         v(.cost.total_cost_usd),
         v((.workspace.current_dir // .cwd)),
         v(.workspace.project_dir),
@@ -260,7 +258,11 @@ IFS=$'\x1f' read -r MODEL_ID MODEL_NAME EFFORT THINKING FAST CONTEXT \
     ' <<<"$INPUT" 2>/dev/null
   )
 
-# ── Row 1: account, model, thinking, speed, cost ──────────────────────────────
+# ── Row 1: host, account, model, thinking, speed ──────────────────────────────
+# The machine Claude Code runs on, without its domain.
+HOST="$(hostname -s 2>/dev/null || uname -n)"
+HOST="${HOST%%.*}"
+
 if [ -z "$ACCOUNT" ]; then
   home="${CLAUDE_CONFIG_DIR:-.claude}"
   home="${home%/}"
@@ -284,35 +286,25 @@ fi
 FAST_TEXT="Normal"
 [ "$FAST" = "true" ] && FAST_TEXT="Fast"
 
-COST_TEXT=""
-[ -n "$COST" ] && COST_TEXT="$(printf '$%.2f' "$COST")"
-
 row \
+  "$(seg "$ICON_HOST" "$HOST")" \
   "$(seg "$ICON_ACCOUNT" "$ACCOUNT")" \
   "$(seg "$ICON_MODEL" "$MODEL")" \
   "$(seg "$ICON_THINKING" "$THINKING_LABEL")" \
-  "$(seg "$ICON_FAST" "$FAST_TEXT")" \
-  "$(seg "$ICON_COST" "$COST_TEXT")"
+  "$(seg "$ICON_FAST" "$FAST_TEXT")"
 
-# ── Row 2: context, rate limits, prompt cache ─────────────────────────────────
+# ── Row 2: cost, context, rate limits ─────────────────────────────────────────
+COST_TEXT=""
+[ -n "$COST" ] && COST_TEXT="$(printf '$%.2f' "$COST")"
+
 CONTEXT_TEXT=""
 [ -n "$CONTEXT" ] && CONTEXT_TEXT="$(percent "$CONTEXT")"
 
-# The cache shows the time it expires at while warm: a countdown would go stale
-# between redraws.
-CACHE_TEXT=""
-if [ "$CACHE_WARM" = "true" ] && [ -n "$CACHE_EXPIRES" ]; then
-  CACHE_EXPIRES_AT="$(clock "${CACHE_EXPIRES%.*}" '%H:%M')"
-  CACHE_TEXT="cache ${CACHE_EXPIRES_AT:-warm}"
-elif [ "$CACHE_WARM" = "false" ]; then
-  CACHE_TEXT="cache cold"
-fi
-
 row \
+  "$(seg "$ICON_COST" "$COST_TEXT")" \
   "$(seg "$ICON_CONTEXT" "$CONTEXT_TEXT")" \
   "$(seg "$ICON_FIVE_HOUR" "$(limit_text 5h "$FIVE_HOUR" "$FIVE_HOUR_RESETS" '%H:%M')")" \
-  "$(seg "$ICON_SEVEN_DAY" "$(limit_text 7d "$SEVEN_DAY" "$SEVEN_DAY_RESETS" '%a %H:%M')")" \
-  "$(seg "$ICON_CACHE" "$CACHE_TEXT")"
+  "$(seg "$ICON_SEVEN_DAY" "$(limit_text 7d "$SEVEN_DAY" "$SEVEN_DAY_RESETS" '%a %H:%M')")"
 
 # ── Row 3: tsk, project, branch, pull request, worktree ───────────────────────
 DIR="${CWD:-$PWD}"
