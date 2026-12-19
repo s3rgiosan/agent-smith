@@ -14,11 +14,13 @@ fi
 #   3. tsk progress, project, git branch (* when the working tree has
 #      changes), pull request, worktree
 #
-# A segment with no value is left out. Icons need a Nerd Font; colours need a
-# truecolor terminal.
+# A segment with no value is left out. Control characters are removed from
+# every value, so a folder or branch name can't send escape sequences to the
+# terminal. Icons need a Nerd Font; colours need a truecolor terminal.
 #
 # Usage:
-#   ./claude_statusline.sh [--account <name>] [--theme <name>] [--help]
+#   ./claude_statusline.sh [--account <name>] [--theme <name>] [--safe-git]
+#                          [--help]
 #
 # Example (settings.json of a Claude home):
 #   "statusLine": {
@@ -30,6 +32,9 @@ fi
 #   --account   Account name for the first segment (default: the folder name
 #               of $CLAUDE_CONFIG_DIR, or .claude)
 #   --theme     Segment colours: catppuccin-mocha (default) or onedark
+#   --safe-git  For hosts where agents write the repositories: git runs with
+#               fsmonitor and hooks off and never refreshes the index, so the
+#               branch has no * marker; the tsk segment is left out
 #   --help      Show this help message
 #
 # Requires jq.
@@ -46,9 +51,10 @@ export GIT_OPTIONAL_LOCKS=0
 # ── Defaults ──────────────────────────────────────────────────────────────────
 ACCOUNT=""
 THEME="catppuccin-mocha"
+SAFE_GIT=false
 
 usage() {
-  sed -n '7,35p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '7,40p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 # ── Arguments ─────────────────────────────────────────────────────────────────
@@ -64,6 +70,10 @@ while [ $# -gt 0 ]; do
         *) THEME="$2" ;;
       esac
       shift 2
+      ;;
+    --safe-git)
+      SAFE_GIT=true
+      shift
       ;;
     --help | -h)
       usage
@@ -182,8 +192,9 @@ limit_text() {
 
 # Counts the tasks of the tsk project the directory belongs to: live tasks plus
 # done ones. Desk tasks (no project) are not counted. Prints "done/total", or
-# nothing when the directory cannot be entered.
+# nothing when the directory cannot be entered or with --safe-git.
 tsk_progress() {
+  $SAFE_GIT && return 0
   command -v tsk >/dev/null 2>&1 || return 0
   cd "$1" 2>/dev/null || return 0
   local count='[.[] | select(.project != null)] | length'
@@ -193,6 +204,26 @@ tsk_progress() {
   live="${live:-0}"
   finished="${finished:-0}"
   printf '%d/%d' "$finished" $((live + finished))
+}
+
+# Runs git. With --safe-git the repository's own config can't start a program:
+# fsmonitor and hooks are off. The callers that pass --safe-git also skip every
+# command that refreshes the index, which is where clean filters run.
+git_cmd() {
+  if $SAFE_GIT; then
+    git -c core.fsmonitor=false -c core.hooksPath=/dev/null "$@"
+  else
+    git "$@"
+  fi
+}
+
+# Removes C0 controls, DEL and UTF-8 encoded C1 controls (U+0080 to U+009F).
+# Runs under LC_ALL=C, so the patterns match bytes.
+clean() {
+  local text="$1"
+  text="${text//[[:cntrl:]]/}"
+  text="${text//$'\xc2'[$'\x80'-$'\x9f']/}"
+  printf '%s' "$text"
 }
 
 # Index of the next background in BGS; runs on across rows.
@@ -224,7 +255,9 @@ row() {
 
 # Prefixes a value with its icon; an empty value stays empty.
 seg() {
-  [ -n "$2" ] && printf '%s %s' "$1" "$2"
+  local value
+  value="$(clean "$2")"
+  [ -n "$value" ] && printf '%s %s' "$1" "$value"
 }
 
 # ── Input ─────────────────────────────────────────────────────────────────────
@@ -308,17 +341,21 @@ row \
 
 # ── Row 3: tsk, project, branch, pull request, worktree ───────────────────────
 DIR="${CWD:-$PWD}"
-TOPLEVEL="$(git -C "$DIR" rev-parse --show-toplevel 2>/dev/null)"
+TOPLEVEL="$(git_cmd -C "$DIR" rev-parse --show-toplevel 2>/dev/null)"
 PROJECT_ROOT="${TOPLEVEL:-${PROJECT_DIR:-$DIR}}"
 PROJECT="${PROJECT_ROOT##*/}"
 
 BRANCH=""
 if [ -n "$TOPLEVEL" ]; then
-  BRANCH="$(git -C "$DIR" branch --show-current 2>/dev/null)"
+  BRANCH="$(git_cmd -C "$DIR" branch --show-current 2>/dev/null)"
   # A detached HEAD has no branch name; its short hash stands in.
-  [ -z "$BRANCH" ] && BRANCH="$(git -C "$DIR" rev-parse --short HEAD 2>/dev/null)"
-  CHANGES="$(limited 1 git -C "$DIR" status --porcelain 2>/dev/null | head -n 1)"
-  [ -n "$CHANGES" ] && BRANCH="${BRANCH}*"
+  [ -z "$BRANCH" ] && BRANCH="$(git_cmd -C "$DIR" rev-parse --short HEAD 2>/dev/null)"
+  # git status refreshes the index, which can run a clean filter from the
+  # repository's config, so --safe-git leaves the * marker out.
+  if ! $SAFE_GIT; then
+    CHANGES="$(limited 1 git -C "$DIR" status --porcelain 2>/dev/null | head -n 1)"
+    [ -n "$CHANGES" ] && BRANCH="${BRANCH}*"
+  fi
 fi
 
 PR_TEXT=""
