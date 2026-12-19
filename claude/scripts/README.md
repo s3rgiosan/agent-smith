@@ -72,7 +72,20 @@ The line shows up on the next update (a reply, a mode change, `/compact`). Edits
 |------|-------------|
 | `--account` | Account name for the first segment (default: the folder name of `$CLAUDE_CONFIG_DIR`, or `.claude`) |
 | `--theme` | Segment colours: `catppuccin-mocha` (default) or `onedark` |
+| `--safe-git` | For hosts where agents write the repositories (see below) |
 | `--help` | Show usage |
+
+Every value is printed without control characters, so a folder or branch name can't send escape sequences to your terminal.
+
+#### `--safe-git`
+
+Claude Code runs the status line outside its Bash sandbox. On a host where agents write the repositories they work in, a repository's own config could make the status line start a program: `core.fsmonitor`, or a clean filter that `git status` runs while it refreshes the index. With `--safe-git`:
+
+- git runs with `core.fsmonitor` and hooks off;
+- `git status` is skipped, so the branch has no `*` marker;
+- the tsk segment is left out.
+
+Install the script where agents can't write it (root-owned, outside the repo) and point the `statusLine` at that copy.
 
 Needs `jq`, a [Nerd Font](https://www.nerdfonts.com/) for the icons and a truecolor terminal for the colours.
 
