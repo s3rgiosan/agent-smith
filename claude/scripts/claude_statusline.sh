@@ -190,17 +190,45 @@ limit_text() {
   printf '%s' "$text"
 }
 
+# Prints the file with the ids of the tasks that were already done when the
+# session started, and creates it on the session's first update. Prints nothing
+# when there is no session id or tsk gives no list.
+tsk_baseline() {
+  case "$SESSION_ID" in
+    '' | *[!A-Za-z0-9_-]*) return 0 ;;
+  esac
+  local dir="${XDG_CACHE_HOME:-$HOME/.cache}/claude-statusline"
+  local file="${dir}/tsk-done-${SESSION_ID}.json"
+  if [ ! -s "$file" ]; then
+    mkdir -p "$dir" 2>/dev/null || return 0
+    # Files of sessions that started more than 30 days ago.
+    find "$dir" -name 'tsk-done-*' -mtime +30 -delete 2>/dev/null
+    # Every project is listed, so the file stays valid when the session changes
+    # folder. The rename keeps a parallel update from reading half a file.
+    if limited 1 tsk list --done --all --json 2>/dev/null | jq -ce 'map(.id)' >"${file}.$$" 2>/dev/null; then
+      mv -f "${file}.$$" "$file" 2>/dev/null || return 0
+    else
+      rm -f "${file}.$$"
+      return 0
+    fi
+  fi
+  printf '%s' "$file"
+}
+
 # Counts the tasks of the tsk project the directory belongs to: live tasks plus
-# done ones. Desk tasks (no project) are not counted. Prints "done/total", or
-# nothing when the directory cannot be entered or with --safe-git.
+# the ones done since the session started. Desk tasks (no project) are not
+# counted. Prints "done/total", or nothing when the directory cannot be entered
+# or with --safe-git. Without a baseline, every done task counts.
 tsk_progress() {
   $SAFE_GIT && return 0
   command -v tsk >/dev/null 2>&1 || return 0
   cd "$1" 2>/dev/null || return 0
-  local count='[.[] | select(.project != null)] | length'
-  local live finished
-  live="$(limited 1 tsk list --json 2>/dev/null | jq "$count" 2>/dev/null)"
-  finished="$(limited 1 tsk list --done --json 2>/dev/null | jq "$count" 2>/dev/null)"
+  # shellcheck disable=SC2016 # $before and $id are jq variables.
+  local count='($before[0] // []) as $old | [.[] | select(.project != null) | .id as $id | select($old | index($id) | not)] | length'
+  local baseline live finished
+  baseline="$(tsk_baseline)"
+  live="$(limited 1 tsk list --json 2>/dev/null | jq '[.[] | select(.project != null)] | length' 2>/dev/null)"
+  finished="$(limited 1 tsk list --done --json 2>/dev/null | jq --slurpfile before "${baseline:-/dev/null}" "$count" 2>/dev/null)"
   live="${live:-0}"
   finished="${finished:-0}"
   printf '%d/%d' "$finished" $((live + finished))
@@ -267,7 +295,7 @@ INPUT="$(cat)"
 # field of an unexpected type reads as empty and leaves the others intact.
 IFS=$'\x1f' read -r MODEL_ID MODEL_NAME EFFORT THINKING FAST CONTEXT \
   FIVE_HOUR FIVE_HOUR_RESETS SEVEN_DAY SEVEN_DAY_RESETS COST \
-  CWD PROJECT_DIR PR_NUMBER PR_STATE WORKTREE < <(
+  CWD PROJECT_DIR PR_NUMBER PR_STATE WORKTREE SESSION_ID < <(
     jq -r '
       def v(f): [try f] | .[0] | if . == null then "" else tostring end;
       [
@@ -286,7 +314,8 @@ IFS=$'\x1f' read -r MODEL_ID MODEL_NAME EFFORT THINKING FAST CONTEXT \
         v(.workspace.project_dir),
         v(.pr.number),
         v(.pr.review_state),
-        v(.worktree.name)
+        v(.worktree.name),
+        v(.session_id)
       ] | join("\u001f")
     ' <<<"$INPUT" 2>/dev/null
   )
