@@ -46,13 +46,15 @@ Everything you'd otherwise go looking for, right under the prompt: which account
 
 | Segment | Example | Why it's there |
 |---------|---------|----------------|
-| tsk | `0/3` | Done/total tasks of the folder's tsk project; `0/0` when it has none. |
+| tsk | `0/3` | Tasks done this session/total for the folder's tsk project. Total is live tasks plus those done this session; `0/0` when there are none. |
 | Project | `agent-smith` | The git repository, or the project folder outside one. |
 | Branch | `main*` | Current branch; `*` when the working tree has changes. |
 | Pull request | `#42 changes requested` | The open PR for the branch and its review state. |
 | Worktree | `my-feature` | The worktree the session runs in. |
 
 Segments with nothing to say stay out of the way: rate limits show only on claude.ai plans, the pull request only while one is open, the worktree only in a worktree session, and tsk progress only when `tsk` is installed. Colours run on across the rows, so no two neighbours match.
+
+Tasks already done when the session starts don't count. The script saves their ids on the session's first update, in `~/.cache/claude-statusline/` (or `$XDG_CACHE_HOME`), and removes files older than 30 days. A resumed session keeps its count.
 
 ### Set it up
 
